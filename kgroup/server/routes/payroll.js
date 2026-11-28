@@ -492,3 +492,4 @@ router.put("/compensation-settings", requireUser, async (req, res, next) => {
 });
 
 module.exports = router;
+
