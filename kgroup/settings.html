@@ -62,6 +62,23 @@
         </div>
       </div>
 
+      <!-- ===== INSTALL APP ===== -->
+      <section class="card card-pad reveal pwa-settings-card" aria-labelledby="pwaSettingsTitle">
+        <div class="pwa-settings-main">
+          <img class="pwa-settings-mark" src="assets/icons/icon-192.png" alt="KGROUP" width="64" height="64" />
+          <div class="pwa-settings-copy">
+            <span class="pwa-settings-eyebrow">KGROUP APP</span>
+            <h3 id="pwaSettingsTitle" data-i18n="pwa.title">Install the KGROUP app</h3>
+            <p data-i18n="pwa.body">Add KGROUP to your home screen for faster, full-screen access.</p>
+          </div>
+        </div>
+        <div class="pwa-settings-footer">
+          <p class="pwa-settings-status" id="pwaInstallStatus" role="status" aria-live="polite" hidden></p>
+          <button class="btn btn-primary pwa-settings-button" id="pwaInstallButton" type="button">
+            <span data-ic="download"></span><span data-i18n="pwa.button">Install app</span>
+          </button>
+        </div>
+      </section>
       <!-- ===== SECURITY ===== -->
       <div class="card card-pad reveal">
         <div class="section-title"><div><h3>Security</h3><div class="sub">Password &amp; session</div></div></div>
@@ -142,6 +159,38 @@
         b.addEventListener("click", () => { window.KGI18N.set(b.dataset.langOpt); syncLang(); }));
       syncLang();
 
+      // ---- Install KGROUP as an app ----
+      const pwaButton = $("pwaInstallButton");
+      const pwaStatus = $("pwaInstallStatus");
+      const pwaLabel = pwaButton.querySelector("[data-i18n]");
+      function syncPwaInstallState() {
+        const installed = Boolean(window.KGPWA && window.KGPWA.isInstalled());
+        pwaButton.disabled = installed;
+        pwaLabel.textContent = window.KGI18N.t(installed ? "pwa.already" : "pwa.button");
+        if (installed) {
+          pwaStatus.textContent = window.KGI18N.t("pwa.installed");
+          pwaStatus.hidden = false;
+        }
+      }
+      pwaButton.addEventListener("click", async () => {
+        pwaButton.disabled = true;
+        pwaStatus.hidden = true;
+        try {
+          const result = await window.KGPWA.install();
+          pwaStatus.textContent = result.message;
+          pwaStatus.hidden = false;
+          if (!result.installed && !window.KGPWA.isInstalled()) pwaButton.disabled = false;
+        } catch (error) {
+          pwaStatus.textContent = window.KGI18N.lang === "fr"
+            ? "L’installation n’a pas pu démarrer. Réessayez depuis le menu de votre navigateur."
+            : "Installation could not start. Try again from your browser menu.";
+          pwaStatus.hidden = false;
+          pwaButton.disabled = false;
+        }
+      });
+      window.addEventListener("kg:pwa-installed", syncPwaInstallState);
+      window.addEventListener("kg:lang", syncPwaInstallState);
+      syncPwaInstallState();
       // ---- Security ----
       if (!window.KG_API_CONFIGURED) $("demoNote").classList.remove("hidden");
       $("changePass").addEventListener("click", async (e) => {
@@ -180,3 +229,4 @@
   </script>
 </body>
 </html>
+
