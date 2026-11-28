@@ -180,7 +180,7 @@ router.post("/join", auth.requireUser, async (req, res, next) => {
           const { rows } = await client.query(
             `insert into public.salespersons (owner, team_id, auth_id, claimed, name, email, status)
              values ($1, $2, $3, true, $4, $5, 'Active') returning id`,
-            [team.rows[0].owner, req.user.id, teamId,
+            [team.rows[0].owner, teamId, req.user.id,
               (req.profile.full_name || req.user.email.split("@")[0]).trim(), normalizeEmail(req.user.email)]
           );
           salespersonId = rows[0].id;
@@ -298,7 +298,7 @@ router.post("/signup", async (req, res, next) => {
               const reps = await client.query(
                 `insert into public.salespersons (owner, team_id, auth_id, claimed, name, email, status)
                  values ($1, $2, $3, true, $4, $5, 'Active') returning id`,
-                [team.rows[0].owner, newUser.id, joinTeamId, fullName, email]
+                [team.rows[0].owner, joinTeamId, newUser.id, fullName, email]
               );
               salespersonId = reps.rows[0].id;
             }
