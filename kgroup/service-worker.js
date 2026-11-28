@@ -1,8 +1,9 @@
 "use strict";
 
-const CACHE_NAME = "kgroup-pwa-v10";
+const CACHE_NAME = "kgroup-pwa-v11";
 const APP_SHELL = [
   "./login.html",
+  "./settings.html",
   "./offline.html",
   "./style.css",
   "./api.js",
@@ -88,3 +89,4 @@ self.addEventListener("fetch", (event) => {
     })
   );
 });
+
