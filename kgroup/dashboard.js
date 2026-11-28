@@ -89,6 +89,8 @@
       "nav.reports":"Reports","nav.notifications":"Notifications","nav.settings":"Settings","nav.logout":"Logout",
       "nav.formation":"Training","nav.clients":"Clients","nav.remuneration":"Payroll","nav.history":"Sales follow-up","nav.guide":"Guide",
       "nav.messages":"Team messages",
+      "pwa.title":"Install the KGROUP app","pwa.body":"Add KGROUP to your home screen for faster, full-screen access.",
+      "pwa.button":"Install app","pwa.already":"Installed","pwa.installed":"KGROUP is already installed on this device.",
       "messages.heading":"Messages","messages.intro":"Chat with the whole platform or privately with any member.",
       "messages.conversations":"Conversations","messages.team":"Company group","messages.teamHint":"Everyone in the company can read these messages.",
       "messages.placeholder":"Write a message…","messages.send":"Send",
@@ -124,6 +126,8 @@
       "nav.reports":"Rapports","nav.notifications":"Notifications","nav.settings":"Paramètres","nav.logout":"Déconnexion",
       "nav.formation":"Formation","nav.clients":"Clients","nav.remuneration":"Rémunération","nav.history":"Suivi des ventes","nav.guide":"Guide",
       "nav.messages":"Messagerie",
+      "pwa.title":"Installer l’application KGROUP","pwa.body":"Ajoutez KGROUP à l’écran d’accueil pour y accéder rapidement en plein écran.",
+      "pwa.button":"Installer l’application","pwa.already":"Installée","pwa.installed":"KGROUP est déjà installée sur cet appareil.",
       "messages.heading":"Messagerie","messages.intro":"Discutez avec toute la plateforme ou en privé avec un membre.",
       "messages.conversations":"Conversations","messages.team":"Groupe de l'entreprise","messages.teamHint":"Toutes les personnes de l'entreprise peuvent lire ces messages.",
       "messages.placeholder":"Écrivez un message…","messages.send":"Envoyer",
@@ -183,8 +187,11 @@
     }
 
     let installEvent = null;
-    const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-    const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    const userAgent = navigator.userAgent || "";
+    const isIos = /iPad|iPhone|iPod/i.test(userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const isSafari = /Safari/i.test(userAgent) && !/CriOS|FxiOS|EdgiOS|OPiOS|Chrome/i.test(userAgent);
+    const isStandalone = () => Boolean((window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone);
     const dismissed = () => {
       try { return sessionStorage.getItem("kg-pwa-install-dismissed") === "1"; }
       catch (error) {
@@ -194,6 +201,47 @@
     };
     let panel = null;
     let instructions = null;
+
+    function installHelp() {
+      const french = KGI18N.lang === "fr";
+      if (isIos) {
+        if (french) return isSafari
+          ? "Dans Safari, touchez Partager, puis « Sur l’écran d’accueil »."
+          : "Ouvrez cette page dans Safari, touchez Partager, puis « Sur l’écran d’accueil ».";
+        return isSafari
+          ? "In Safari, tap Share, then “Add to Home Screen.”"
+          : "Open this page in Safari, tap Share, then “Add to Home Screen.”";
+      }
+      if (/Android/i.test(userAgent)) return french
+        ? "Ouvrez le menu ⋮ du navigateur, puis choisissez « Installer l’application » ou « Ajouter à l’écran d’accueil »."
+        : "Open your browser’s ⋮ menu, then choose “Install app” or “Add to Home screen.”";
+      return french
+        ? "Dans le menu de votre navigateur, choisissez « Installer KGROUP » ou « Installer l’application »."
+        : "In your browser menu, choose “Install KGROUP” or “Install app.”";
+    }
+
+    async function install() {
+      if (isStandalone()) return { installed: true, message: KGI18N.t("pwa.installed") };
+      if (!installEvent) return { installed: false, message: installHelp() };
+      const prompt = installEvent;
+      installEvent = null;
+      try {
+        await prompt.prompt();
+        const choice = await prompt.userChoice;
+        if (choice.outcome === "accepted") {
+          if (panel) panel.remove();
+          panel = null;
+          window.dispatchEvent(new Event("kg:pwa-installed"));
+          return { installed: true, message: KGI18N.lang === "fr" ? "KGROUP est en cours d’installation." : "KGROUP is being installed." };
+        }
+        return { installed: false, message: KGI18N.lang === "fr" ? "Vous pourrez l’installer plus tard depuis le menu de votre navigateur." : "You can install it later from your browser menu." };
+      } catch (error) {
+        console.warn("[KG PWA] Install prompt failed:", error);
+        return { installed: false, message: installHelp() };
+      }
+    }
+
+    window.KGPWA = { install, isInstalled: isStandalone };
 
     function renderInstallPrompt() {
       if ((!installEvent && !isIos) || isStandalone() || dismissed() || !document.body) {
@@ -205,8 +253,15 @@
         panel = document.createElement("aside");
         panel.className = "pwa-install-banner";
         panel.setAttribute("aria-label", "KGROUP app installation");
+        const mark = document.createElement("img");
+        mark.className = "pwa-install-mark";
+        mark.src = "assets/icons/icon-192.png";
+        mark.alt = "";
+        mark.setAttribute("aria-hidden", "true");
         const copy = document.createElement("div");
         copy.className = "pwa-install-copy";
+        const eyebrow = document.createElement("span");
+        eyebrow.className = "pwa-install-eyebrow";
         const title = document.createElement("strong");
         title.className = "pwa-install-title";
         const description = document.createElement("span");
@@ -214,7 +269,7 @@
         instructions = document.createElement("span");
         instructions.className = "pwa-install-instructions hidden";
         instructions.setAttribute("role", "status");
-        copy.append(title, description, instructions);
+        copy.append(eyebrow, title, description, instructions);
         const actions = document.createElement("div");
         actions.className = "pwa-install-actions";
         const installButton = document.createElement("button");
@@ -226,27 +281,10 @@
         closeButton.textContent = "×";
         closeButton.setAttribute("aria-label", "Dismiss install prompt");
         installButton.addEventListener("click", async () => {
-          if (!installEvent) {
-            instructions.textContent = KGI18N.lang === "fr"
-              ? "Dans Safari, touchez Partager, puis « Sur l’écran d’accueil »."
-              : "In Safari, tap Share, then “Add to Home Screen”.";
-            instructions.classList.remove("hidden");
-            return;
-          }
-          const prompt = installEvent;
-          installEvent = null;
-          try {
-            await prompt.prompt();
-            const choice = await prompt.userChoice;
-            if (choice.outcome === "accepted") panel.remove();
-            else renderInstallPrompt();
-          } catch (error) {
-            console.warn("[KG PWA] Install prompt failed:", error);
-            instructions.textContent = KGI18N.lang === "fr"
-              ? "L’installation n’a pas pu démarrer. Utilisez le menu de votre navigateur pour ajouter KGROUP à l’écran d’accueil."
-              : "Installation could not start. Use your browser menu to add KGROUP to your home screen.";
-            instructions.classList.remove("hidden");
-          }
+          const result = await install();
+          if (result.installed) return;
+          instructions.textContent = result.message;
+          instructions.classList.remove("hidden");
         });
         closeButton.addEventListener("click", () => {
           try { sessionStorage.setItem("kg-pwa-install-dismissed", "1"); }
@@ -255,23 +293,22 @@
           panel = null;
         });
         actions.append(installButton, closeButton);
-        panel.append(copy, actions);
+        panel.append(mark, copy, actions);
         document.body.append(panel);
       }
 
       const french = KGI18N.lang === "fr";
+      panel.setAttribute("aria-label", french ? "Installation de l’application KGROUP" : "Install the KGROUP app");
+      panel.querySelector(".pwa-install-eyebrow").textContent = french ? "VOTRE ESPACE, À PORTÉE DE MAIN" : "YOUR WORKSPACE, ONE TAP AWAY";
       panel.querySelector(".pwa-install-title").textContent = french ? "Installer KGROUP" : "Install KGROUP";
       panel.querySelector(".pwa-install-description").textContent = french
-        ? "Retrouvez votre espace sur l’écran d’accueil."
-        : "Keep your workspace on your home screen.";
-      panel.querySelector(".pwa-install-action").textContent = isIos
-        ? (french ? "Comment faire" : "How to")
-        : (french ? "Installer" : "Install");
+        ? "Un accès rapide et plein écran à votre espace de travail."
+        : "A faster, full-screen way to access your workspace.";
+      panel.querySelector(".pwa-install-action").textContent = french ? "Installer" : "Install";
       panel.querySelector(".pwa-install-close").setAttribute("aria-label", french ? "Fermer" : "Dismiss install prompt");
     }
 
     window.addEventListener("beforeinstallprompt", (event) => {
-      if (document.body.hasAttribute("data-app")) return;
       event.preventDefault();
       installEvent = event;
       renderInstallPrompt();
@@ -280,9 +317,10 @@
       installEvent = null;
       if (panel) panel.remove();
       panel = null;
+      window.dispatchEvent(new Event("kg:pwa-installed"));
     });
     window.addEventListener("kg:lang", renderInstallPrompt);
-    if (isIos && !document.body.hasAttribute("data-app")) renderInstallPrompt();
+    if (isIos) renderInstallPrompt();
   }
   initPwa();
 
@@ -1611,3 +1649,4 @@
   let rt;
   window.addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => window.dispatchEvent(new Event("kg:redraw")), 200); });
 })();
+
