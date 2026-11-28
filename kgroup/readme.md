@@ -213,3 +213,4 @@ open KGROUP in Chrome and use the **Install** prompt or the browser menu. On
 iPhone/iPad, open the site in Safari, tap **Share**, then **Add to Home Screen**.
 The installed app shell can open offline, but sign-in and live data still need
 an internet connection.
+
